@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "JobFill AI — Resume Autofill",
+  "version": "1.0.0",
+  "description": "One click fills job application forms from your resume, using AI to answer anything your resume doesn't cover.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://openrouter.ai/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/shared/utils/utils.js",
+        "src/shared/constants/rules.js",
+        "src/content/detection/label-detector.js",
+        "src/content/detection/field-scanner.js",
+        "src/content/filler/direct-filler.js",
+        "src/content/filler/dom-filler.js",
+        "src/content/widgets/floating-widget.js",
+        "src/content/filler/inline-filler.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "options.html",
+        "output.html",
+        "options.css",
+        "output.css",
+        "options.js",
+        "output.js",
+        "pdf.worker.min.js"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

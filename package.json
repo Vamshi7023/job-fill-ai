@@ -1,0 +1,17 @@
+{
+  "name": "jobfill-ai",
+  "version": "1.0.0",
+  "description": "JobFill AI — Chrome Extension for AI-powered job application autofill",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node tests/test_education_fixes.js && node tests/test_dropdown_passive_scan.js"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
