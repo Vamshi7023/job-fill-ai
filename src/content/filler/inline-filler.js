@@ -131,12 +131,50 @@
     try {
       const id = scanner.assignId(el, 0);
       const label = (detector.labelFor ? detector.labelFor(el) : '') || el.name || el.placeholder || 'Field';
-      const tag = el.tagName.toLowerCase();
+      let tag = el.tagName.toLowerCase();
       const type = (el.type || 'text').toLowerCase();
-      const field = { id, label, tag, type, placeholder: el.placeholder || '' };
+
+      // Check if scanner already has rich metadata & options for this field
+      const preparedState = root.JobFill.getPreparedState ? root.JobFill.getPreparedState() : null;
+      const scannedField = preparedState?.lastScan?.fields?.find((f) => f.id === id);
+
+      let options = scannedField?.options ? [...scannedField.options] : [];
+      if (scannedField?.tag) tag = scannedField.tag;
+
+      if (!options.length) {
+        if (el.tagName === 'SELECT') {
+          options = Array.from(el.options || []).map((o) => ({
+            value: o.value,
+            text: (o.text || o.textContent || o.value || '').trim()
+          })).filter((o) => o.text && o.value);
+        } else {
+          // Check if parent question card has radio/checkbox choices
+          const card = el.closest('[role="listitem"], [role="radiogroup"], [role="group"], fieldset, .geS5n, .Qr7Oae');
+          if (card) {
+            const utils = root.JobFill.Utils || {};
+            const choiceEls = Array.from(card.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]'));
+            if (choiceEls.length) {
+              options = choiceEls.map((c) => {
+                const text = (utils.getChoiceOptionText ? utils.getChoiceOptionText(c) : '') || (c.value || c.innerText || '').trim();
+                return { value: text, text };
+              }).filter((o) => o.text);
+              if (card.querySelector('[role="radio"], input[type="radio"]')) tag = 'radio-group';
+              else if (card.querySelector('[role="checkbox"], input[type="checkbox"]')) tag = 'checkbox-group';
+            }
+          }
+        }
+      }
+
+      const field = {
+        id,
+        label,
+        tag,
+        type,
+        placeholder: el.placeholder || '',
+        options: options.length ? options : undefined
+      };
 
       // 1. Check if prepared state already has value
-      const preparedState = root.JobFill.getPreparedState ? root.JobFill.getPreparedState() : null;
       let targetValue = null;
 
       if (preparedState && preparedState.allValues) {
@@ -183,9 +221,10 @@
       }
 
       if (targetValue) {
-        if (el.tagName === 'SELECT') {
-          domFiller.applyValues([{ id, value: targetValue }], null);
-        } else {
+        if (options.length || tag === 'radio-group' || tag === 'checkbox-group' || el.tagName === 'SELECT') {
+          domFiller.applyValues([{ id, value: targetValue, label: field.label }], null);
+        }
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
           domFiller.setNativeValue(el, String(targetValue));
         }
         btn.classList.remove('loading');

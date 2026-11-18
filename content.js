@@ -46,6 +46,11 @@
       return true;
     }
 
+    if (message.type === 'JOBFILL_FILL_ALL') {
+      executeFullFormFill(message).then(sendResponse);
+      return true;
+    }
+
     if (message.type === 'JOBFILL_SCAN') {
       sendResponse(scanner.scanFields());
       return true;
@@ -220,6 +225,114 @@
 
     } catch (err) {
       console.error('JobFill AI: autoPreparePage error:', err);
+    }
+  }
+
+  // ─── Full Form Fill with 1-by-1 AI Queuing ───────────────────────────────
+  async function executeFullFormFill(message = {}) {
+    if (isFillInProgress) return { filledCount: 0, directFilled: 0, aiFilled: 0, needsReview: [] };
+    isFillInProgress = true;
+    if (widget) widget.updateFloatingWidgetFilling();
+
+    try {
+      const stored = await chrome.storage.local.get([
+        'personalDetails',
+        'structuredProfile',
+        'resumeText',
+        'resumeFile'
+      ]);
+      const personalDetails = message.personalDetails || stored.personalDetails || {};
+      const structuredProfile = message.structuredProfile || stored.structuredProfile || {};
+      const resumeText = (message.resumeText || stored.resumeText || '').trim();
+      const resumeFile = message.resumeFile || stored.resumeFile || null;
+
+      // Expand repeated sections if profile has multiple entries
+      if (structuredProfile.experiences?.length || structuredProfile.education?.length) {
+        await domFiller.expandSections(structuredProfile.experiences?.length || 0, structuredProfile.education?.length || 0);
+      }
+
+      // 1. Scan fields
+      const scan = scanner.scanFields();
+      if (!scan.fields || !scan.fields.length) {
+        return { filledCount: 0, directFilled: 0, aiFilled: 0, error: 'No fillable fields found on this page.' };
+      }
+
+      // 2. Direct Fill pass
+      const directValues = [];
+      const aiQueue = [];
+
+      for (const field of scan.fields) {
+        const directResult = directFiller.tryDirectFill(field, personalDetails, structuredProfile);
+        if (directResult && directResult.value) {
+          directValues.push(directResult);
+        } else {
+          aiQueue.push(field);
+        }
+      }
+
+      let directFilled = 0;
+      if (directValues.length > 0) {
+        const directRes = await Promise.resolve(domFiller.applyValues(directValues, resumeFile));
+        directFilled = directRes ? directRes.filledCount : directValues.length;
+      }
+
+      // 3. AI Queuing pass (one field at a time, exactly like single field lightning button)
+      let aiFilled = 0;
+      let aiError = null;
+
+      if (aiQueue.length > 0 && resumeText) {
+        let fullResumeText = resumeText;
+        const detailsList = [];
+        for (const [k, v] of Object.entries(personalDetails)) {
+          if (v && typeof v === 'string') detailsList.push(`${k}: ${v}`);
+        }
+        if (detailsList.length) fullResumeText += '\n\nPERSONAL DETAILS:\n' + detailsList.join('\n');
+
+        for (const field of aiQueue) {
+          try {
+            const aiResponse = await new Promise((resolve) => {
+              chrome.runtime.sendMessage({
+                type: 'JOBFILL_GET_VALUES',
+                resumeText: fullResumeText,
+                fields: [field],
+                pageContext: { title: scan.pageTitle, url: scan.pageUrl },
+                structuredProfile
+              }, resolve);
+            });
+
+            if (aiResponse && aiResponse.values && aiResponse.values.length > 0) {
+              const applyRes = await Promise.resolve(domFiller.applyValues(aiResponse.values, resumeFile));
+              if (applyRes && applyRes.filledCount > 0) {
+                aiFilled++;
+              }
+            } else if (aiResponse && aiResponse.error) {
+              aiError = aiResponse.error;
+            }
+          } catch (fieldErr) {
+            console.warn(`JobFill AI: Error processing field "${field.label}":`, fieldErr);
+            aiError = fieldErr.message;
+          }
+        }
+      }
+
+      const totalFilled = directFilled + aiFilled;
+      pagePreparedState.status = 'filled';
+      pagePreparedState.unfilledCount = 0;
+      if (widget) widget.updateFloatingWidgetFilled(totalFilled);
+      return {
+        filledCount: totalFilled,
+        directFilled,
+        aiFilled,
+        aiError
+      };
+    } catch (err) {
+      console.error('JobFill AI: executeFullFormFill error:', err);
+      if (widget) widget.updateFloatingWidgetError(err.message);
+      return { filledCount: 0, error: err.message };
+    } finally {
+      setTimeout(() => {
+        isFillInProgress = false;
+      }, 1000);
     }
   }
 

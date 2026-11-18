@@ -2,14 +2,14 @@
 (function () {
   const { useState, useEffect, useRef, useCallback } = React;
 const CONTENT_SCRIPT_FILES = [
-  "src/shared/utils.js",
-  "src/shared/rules.js",
-  "src/content/label-detector.js",
-  "src/content/field-scanner.js",
-  "src/content/direct-filler.js",
-  "src/content/dom-filler.js",
-  "src/content/floating-widget.js",
-  "src/content/inline-filler.js",
+  "src/shared/utils/utils.js",
+  "src/shared/constants/rules.js",
+  "src/content/detection/label-detector.js",
+  "src/content/detection/field-scanner.js",
+  "src/content/filler/direct-filler.js",
+  "src/content/filler/dom-filler.js",
+  "src/content/widgets/floating-widget.js",
+  "src/content/filler/inline-filler.js",
   "content.js"
 ];
 const PF_IDS = [
@@ -29,6 +29,7 @@ const PF_IDS = [
   "pf-portfolio",
   "pf-resumelink",
   "pf-skills",
+  "pf-project",
   "pf-experience",
   "pf-current-location",
   "pf-comfortable-location",
@@ -59,6 +60,7 @@ const PF_LABELS = {
   "pf-portfolio": "Portfolio URL",
   "pf-resumelink": "Resume Link / Google Drive Link",
   "pf-skills": "Skills",
+  "pf-project": "Project / Product Built",
   "pf-experience": "Total Experience",
   "pf-current-location": "Current Location",
   "pf-comfortable-location": "Comfortable with Location",
@@ -89,6 +91,7 @@ const DEFAULT_PROFILE = {
   "pf-portfolio": "https://portfolio-vamshi-krishna.vercel.app/",
   "pf-resumelink": "",
   "pf-skills": "",
+  "pf-project": "Built BrowseCart, a high-performance e-commerce backend service using Node.js, Express, MongoDB, and Redis. It solves high-concurrency catalog searching and checkout performance bottlenecks. I personally architected the RESTful APIs, JWT authentication, and distributed Redis caching layer. The hardest technical problem was solving race conditions and cache invalidation during flash-sale inventory updates, which I solved using Redis distributed locks and atomic database operations. GitHub: https://github.com/Vamshi7023 | Portfolio: https://portfolio-vamshi-krishna.vercel.app/",
   "pf-experience": "Fresher",
   "pf-current-location": "Bengaluru",
   "pf-comfortable-location": "Yes",
@@ -324,7 +327,8 @@ function PopupApp() {
         name: file.name,
         size: file.size,
         type: file.type,
-        data: base64
+        data: base64,
+        dataBase64: base64
       };
       setResumeFile(fileData);
       await chrome.storage.local.set({ resumeFile: fileData });
@@ -497,6 +501,14 @@ function PopupApp() {
     setReviewItems([]);
     setIsFilling(true);
     setStatus({ text: "Preparing autofill\u2026", type: "" });
+    if (geminiKeys && geminiKeys.trim()) {
+      const gList = geminiKeys.split("\n").map((k) => k.trim()).filter(Boolean);
+      if (gList.length) chrome.storage.local.set({ geminiApiKeys: gList });
+    }
+    if (openrouterKeys && openrouterKeys.trim()) {
+      const oList = openrouterKeys.split("\n").map((k) => k.trim()).filter(Boolean);
+      if (oList.length) chrome.storage.local.set({ openrouterApiKeys: oList });
+    }
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab || !tab.id) throw new Error("No active browser tab found.");
@@ -505,22 +517,17 @@ function PopupApp() {
         currentPrep = await sendToContentScript(tab.id, { type: "JOBFILL_GET_PREPARED_STATE" });
       } catch (e) {
       }
+      let preFilledCount = 0;
       if (currentPrep && (currentPrep.status === "ready" || currentPrep.status === "filled") && (currentPrep.allValues?.length || currentPrep.directValues?.length)) {
-        setStatus({ text: "Applying pre-computed values instantly\u2026", type: "" });
+        setStatus({ text: "Applying prepared values\u2026", type: "" });
         const applyRes = await sendToContentScript(tab.id, { type: "JOBFILL_APPLY_PREPARED" });
         if (applyRes && !applyRes.error) {
-          setStatus({ text: `\u26A1 Instantly filled ${applyRes.filledCount} field(s)! Zero wait time.`, type: "ok" });
+          preFilledCount = applyRes.filledCount || 0;
           if (applyRes.needsReview && applyRes.needsReview.length) {
             setReviewItems(applyRes.needsReview);
           }
-          setIsFilling(false);
-          return;
+          setStatus({ text: `Applied ${preFilledCount} prepared value(s). Running full fill\u2026`, type: "" });
         }
-      }
-      if (!resumeText.trim()) {
-        setStatus({ text: "Paste your resume text first.", type: "error" });
-        setIsFilling(false);
-        return;
       }
       setStatus({ text: "Scanning page fields\u2026", type: "" });
       let scan = await sendToContentScript(tab.id, { type: "JOBFILL_SCAN" });
@@ -540,14 +547,20 @@ function PopupApp() {
           scan = await sendToContentScript(tab.id, { type: "JOBFILL_SCAN" });
         }
       }
+      const unfilledFields = scan.fields;
+      if (unfilledFields.length === 0) {
+        setStatus({ text: "No fillable fields found on this page.", type: "error" });
+        setIsFilling(false);
+        return;
+      }
       setStatus({
-        text: `Found ${scan.fields.length} field(s)${scan.manualUploadCount ? `, plus ${scan.manualUploadCount} file-upload question(s) you'll need to handle manually` : ""}. Matching against your resume\u2026`,
+        text: `Found ${unfilledFields.length} unfilled field(s)${scan.manualUploadCount ? `, plus ${scan.manualUploadCount} file-upload question(s) to handle manually` : ""}. Matching against your resume\u2026`,
         type: ""
       });
       const directValues = [];
       const aiFields = [];
       const directFiller = window.JobFill?.DirectFiller;
-      for (const field of scan.fields) {
+      for (const field of unfilledFields) {
         const directResult = directFiller?.tryDirectFill ? directFiller.tryDirectFill(field, personalDetails, structuredProfile) : null;
         if (directResult) {
           directValues.push(directResult);
@@ -577,46 +590,60 @@ function PopupApp() {
       let aiSkipped = [];
       let aiError = null;
       if (aiFields.length > 0) {
-        try {
-          const personalText = Object.entries(personalDetails).map(([k, v]) => `${PF_LABELS[k] || k}: ${v}`).join("\n");
-          const fullResumeText = resumeText + "\n\nPERSONAL DETAILS:\n" + personalText;
-          const aiResponse = await chrome.runtime.sendMessage({
-            type: "JOBFILL_GET_VALUES",
-            resumeText: fullResumeText,
-            fields: aiFields,
-            pageContext: { title: scan.pageTitle, url: scan.pageUrl },
-            structuredProfile
+        const personalText = Object.entries(personalDetails).map(([k, v]) => `${PF_LABELS[k] || k}: ${v}`).join("\n");
+        const fullResumeText = (resumeText || "").trim() + "\n\nPERSONAL DETAILS:\n" + personalText;
+        for (let i = 0; i < aiFields.length; i++) {
+          const field = aiFields[i];
+          const shortLabel = (field.label || "Field").slice(0, 32);
+          setStatus({
+            text: `AI answering ${i + 1}/${aiFields.length}: "${shortLabel}\u2026"`,
+            type: ""
           });
-          if (!aiResponse || aiResponse.error) {
-            aiError = aiResponse && aiResponse.error || "AI request failed.";
-          } else {
-            const aiApplyResult = await sendToContentScript(tab.id, {
-              type: "JOBFILL_APPLY",
-              values: aiResponse.values || [],
-              resumeFile: resumeFile || null
+          try {
+            const aiResponse = await chrome.runtime.sendMessage({
+              type: "JOBFILL_GET_VALUES",
+              resumeText: fullResumeText,
+              fields: [field],
+              // Single-field request — reliable and fast, exactly like inline lightning button!
+              pageContext: { title: scan.pageTitle, url: scan.pageUrl },
+              structuredProfile
             });
-            aiFilled = aiApplyResult ? aiApplyResult.filledCount : 0;
-            aiSkipped = aiApplyResult ? aiApplyResult.needsReview : [];
+            if (aiResponse && aiResponse.values && aiResponse.values.length > 0) {
+              const aiApplyResult = await sendToContentScript(tab.id, {
+                type: "JOBFILL_APPLY",
+                values: aiResponse.values,
+                resumeFile: resumeFile || null
+              });
+              if (aiApplyResult && aiApplyResult.filledCount > 0) {
+                aiFilled += aiApplyResult.filledCount;
+              }
+              if (aiApplyResult && aiApplyResult.needsReview) {
+                aiSkipped.push(...aiApplyResult.needsReview);
+              }
+            } else if (aiResponse && aiResponse.error) {
+              aiError = aiResponse.error;
+            }
+          } catch (fieldErr) {
+            console.warn(`JobFill AI: Error processing field "${field.label}":`, fieldErr);
+            aiError = fieldErr.message;
           }
-        } catch (aiErr) {
-          console.error("AI fill error:", aiErr);
-          aiError = aiErr.message || "AI request failed.";
         }
       }
-      const totalFilled = directFilled + aiFilled;
+      const totalFilled = preFilledCount + directFilled + aiFilled;
       const summaryParts = [];
+      if (preFilledCount > 0) summaryParts.push(`${preFilledCount} prepared`);
       if (directCount > 0) summaryParts.push(`${directFilled} directly from profile`);
       if (aiError) {
-        if (directFilled > 0) {
-          summaryParts.push(`AI failed for ${aiCount} field(s)`);
-          setStatus({ text: `Filled ${directFilled} field(s) from profile. AI error for remaining ${aiCount}: ${aiError}`, type: "error" });
+        if (preFilledCount > 0 || directFilled > 0) {
+          summaryParts.push(`AI unavailable for ${aiCount} field(s)`);
+          setStatus({ text: `Filled ${totalFilled} field(s). AI error for remaining ${aiCount}: ${aiError}`, type: "error" });
         } else {
           setStatus({ text: `AI error: ${aiError}`, type: "error" });
         }
       } else {
         if (aiCount > 0) summaryParts.push(`${aiFilled} via AI`);
         setStatus({
-          text: `Filled ${totalFilled} field(s) (${summaryParts.join(", ")}). Review highlighted fields before submitting.`,
+          text: `\u26A1 Filled ${totalFilled} field(s) (${summaryParts.join(", ")}). Review highlighted fields before submitting.`,
           type: "ok"
         });
       }
@@ -639,8 +666,8 @@ function PopupApp() {
   } else if (prepState && prepState.status === "filled") {
     fillBtnLabel = "Re-Fill Form";
   } else if (prepState && prepState.status === "ready" && (prepState.allValues?.length || prepState.directValues?.length)) {
-    const count = prepState.unfilledCount !== void 0 ? prepState.unfilledCount : prepState.allValues?.length || prepState.directCount || prepState.fieldsCount;
-    fillBtnLabel = `Instant Fill (${count} ready)`;
+    const readyCount = prepState.allValues && prepState.allValues.length || prepState.directValues && prepState.directValues.length || prepState.directCount || prepState.fieldsCount || 0;
+    fillBtnLabel = `Instant Fill (${readyCount} ready)`;
     isReadyClass = true;
   } else if (prepState && prepState.status === "preparing") {
     fillBtnLabel = `Fill Direct (${prepState.directCount || 0} ready)`;
@@ -1183,7 +1210,17 @@ function PopupApp() {
       onChange: (e) => handleProfileFieldChange("pf-skills", e.target.value),
       readOnly: !isEditingProfile
     }
-  ), /* @__PURE__ */ React.createElement(CopyButton, { text: personalDetails["pf-skills"] })), /* @__PURE__ */ React.createElement("div", { className: "section-title" }, "Preferences & Experience"), /* @__PURE__ */ React.createElement("div", { className: "field-row" }, /* @__PURE__ */ React.createElement("div", { className: "answer-field half", style: { position: "relative" } }, /* @__PURE__ */ React.createElement("label", null, "Total Experience"), /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React.createElement(CopyButton, { text: personalDetails["pf-skills"] })), /* @__PURE__ */ React.createElement("div", { className: "answer-field", style: { position: "relative" } }, /* @__PURE__ */ React.createElement("label", null, "Featured Project / Product Built"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      id: "pf-project",
+      rows: "3",
+      placeholder: "Project details, problem solved, what you built, hardest technical challenge & links\u2026",
+      value: personalDetails["pf-project"] || "",
+      onChange: (e) => handleProfileFieldChange("pf-project", e.target.value),
+      readOnly: !isEditingProfile
+    }
+  ), /* @__PURE__ */ React.createElement(CopyButton, { text: personalDetails["pf-project"] })), /* @__PURE__ */ React.createElement("div", { className: "section-title" }, "Preferences & Experience"), /* @__PURE__ */ React.createElement("div", { className: "field-row" }, /* @__PURE__ */ React.createElement("div", { className: "answer-field half", style: { position: "relative" } }, /* @__PURE__ */ React.createElement("label", null, "Total Experience"), /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "text",
@@ -1301,7 +1338,7 @@ function PopupApp() {
       onClick: () => setShowKeys(!showKeys)
     },
     showKeys ? "hide" : "show"
-  )), showKeys && /* @__PURE__ */ React.createElement("div", { id: "keysBody", className: "answers-body" }, /* @__PURE__ */ React.createElement("p", { style: { fontSize: "11px", color: "var(--muted)", margin: "0 0 6px" } }, "Add one key per line. Auto-rotates keys on 503, 429, or network errors."), /* @__PURE__ */ React.createElement("div", { className: "answer-field" }, /* @__PURE__ */ React.createElement("label", null, "Gemini API Keys (one per line)"), /* @__PURE__ */ React.createElement(
+  )), showKeys && /* @__PURE__ */ React.createElement("div", { id: "keysBody", className: "answers-body" }, /* @__PURE__ */ React.createElement("p", { style: { fontSize: "11px", color: "var(--muted)", margin: "0 0 6px" } }, "Add at least one working key. Gemini is tried first; OpenRouter free models may be rate-limited."), /* @__PURE__ */ React.createElement("div", { className: "answer-field" }, /* @__PURE__ */ React.createElement("label", null, "Gemini API Keys (one per line)"), /* @__PURE__ */ React.createElement(
     "textarea",
     {
       id: "pf-gemini-keys",

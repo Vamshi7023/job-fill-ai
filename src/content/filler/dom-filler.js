@@ -4,6 +4,11 @@
   root.JobFill = root.JobFill || {};
 
   const FIELD_ID_ATTR = 'data-jobfill-id';
+
+  const cssEscape = (str) => {
+    if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(str);
+    return String(str).replace(/["\\]/g, '\\$&');
+  };
   let hasAttemptedSectionExpansion = false;
 
   function isVisible(el) {
@@ -57,6 +62,11 @@
     } else {
       el.value = value;
     }
+    try {
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: String(value) }));
+    } catch (e) {
+      // InputEvent constructor fallback
+    }
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
     el.dispatchEvent(new Event('blur', { bubbles: true }));
@@ -69,46 +79,135 @@
 
   function attachFileToInput(el, fileData) {
     try {
-      const bytes = atob(fileData.dataBase64);
+      if (!el || !fileData) return false;
+
+      // Support dataBase64, data, or base64 keys
+      const rawBase64 = fileData.dataBase64 || fileData.data || fileData.base64;
+      if (!rawBase64 || typeof rawBase64 !== 'string') {
+        console.warn('JobFill AI: Resume file data missing base64 payload.');
+        return false;
+      }
+
+      // Strip potential data URI prefix and all whitespace/newlines
+      let cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+
+      // Ensure valid 4-character padding for base64
+      while (cleanBase64.length % 4 !== 0) {
+        cleanBase64 += '=';
+      }
+
+      const bytes = atob(cleanBase64);
       const arr = new Uint8Array(bytes.length);
       for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-      const file = new File([arr], fileData.name, {
-        type: fileData.type || 'application/pdf',
-        lastModified: Date.now()
-      });
 
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      el.files = dt.files;
-
-      el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      el.dispatchEvent(new Event('mousedown', { bubbles: true }));
-      el.dispatchEvent(new Event('focus', { bubbles: true }));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      el.dispatchEvent(new Event('blur', { bubbles: true }));
-
-      const dropEvent = new DragEvent('drop', {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer: dt
-      });
-      el.dispatchEvent(dropEvent);
-      if (el.parentElement) el.parentElement.dispatchEvent(dropEvent);
-
-      const form = el.closest('form');
-      if (form) form.dispatchEvent(new Event('change', { bubbles: true }));
-
-      el.style.outline = '2px solid #34d399';
-      el.style.outlineOffset = '2px';
-      const container = el.closest('[class*="drop"], [class*="upload"], [class*="file"], label, div');
-      if (container && container !== document.body) {
-        container.style.outline = '2px solid #34d399';
-        container.style.outlineOffset = '2px';
+      const fileName = fileData.name || 'resume.pdf';
+      const fileType = fileData.type || 'application/pdf';
+      let file;
+      try {
+        file = new File([arr], fileName, {
+          type: fileType,
+          lastModified: Date.now()
+        });
+      } catch (fileErr) {
+        const blob = new Blob([arr], { type: fileType });
+        blob.name = fileName;
+        blob.lastModifiedDate = new Date();
+        file = blob;
       }
-      return true;
+
+      let dt = null;
+      try {
+        dt = new DataTransfer();
+        dt.items.add(file);
+      } catch (dtErr) {
+        console.warn('JobFill AI: DataTransfer creation failed:', dtErr);
+      }
+
+      // Safe setter for modern frameworks (React, Angular, etc.)
+      let assigned = false;
+      if (dt && dt.files) {
+        try {
+          const proto = HTMLInputElement.prototype;
+          const descriptor = Object.getOwnPropertyDescriptor(proto, 'files');
+          if (descriptor && descriptor.set) {
+            descriptor.set.call(el, dt.files);
+          } else {
+            el.files = dt.files;
+          }
+          assigned = true;
+        } catch (propErr) {
+          try {
+            el.files = dt.files;
+            assigned = true;
+          } catch (assignErr) {
+            console.warn('JobFill AI: Direct files assignment failed:', assignErr);
+          }
+        }
+      }
+
+      // Dispatch user interaction events
+      try {
+        el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        el.dispatchEvent(new Event('mousedown', { bubbles: true }));
+        el.dispatchEvent(new Event('focus', { bubbles: true }));
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        el.dispatchEvent(new Event('blur', { bubbles: true }));
+      } catch (e) {
+        // Safe ignore
+      }
+
+      // Dispatch synthetic drag-and-drop events (for Keka, Workday, Greenhouse dropzones)
+      if (dt) {
+        try {
+          const dropTargets = [
+            el,
+            el.parentElement,
+            el.closest ? el.closest('.keka-file-upload, [class*="upload"], [class*="drop"], label, div') : null
+          ].filter(Boolean);
+
+          const seen = new Set();
+          for (const target of dropTargets) {
+            if (seen.has(target)) continue;
+            seen.add(target);
+            try {
+              const dropEvent = new DragEvent('drop', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: dt
+              });
+              target.dispatchEvent(dropEvent);
+            } catch (dragErr) {
+              // Ignore synthetic drag failure
+            }
+          }
+        } catch (dragWrapErr) {
+          // Safe ignore
+        }
+      }
+
+      try {
+        const form = el.closest ? el.closest('form') : null;
+        if (form) form.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (formErr) {
+        // Safe ignore
+      }
+
+      try {
+        el.style.outline = '2px solid #34d399';
+        el.style.outlineOffset = '2px';
+        const container = el.closest ? el.closest('.keka-file-upload, [class*="drop"], [class*="upload"], [class*="file"], label, div') : null;
+        if (container && container !== document.body) {
+          container.style.outline = '2px solid #34d399';
+          container.style.outlineOffset = '2px';
+        }
+      } catch (styleErr) {
+        // Safe ignore
+      }
+
+      return assigned || true;
     } catch (err) {
-      console.error('JobFill AI: Failed to attach file to input:', err);
+      console.error('JobFill AI: Failed to attach file to input:', err?.message || err);
       return false;
     }
   }
@@ -263,35 +362,184 @@
       const { id, value, values: multiValues, confidence, skip } = item;
       if (skip || (value === undefined && !multiValues)) continue;
 
-      // Radio group
-      const groupRadios = document.querySelectorAll(`input[type="radio"][data-jobfill-group="${CSS.escape(id)}"], [role="radio"][data-jobfill-group="${CSS.escape(id)}"]`);
-      if (groupRadios.length) {
-        const target = Array.from(groupRadios).find((r) => {
-          if (r.tagName === 'INPUT') {
-            return r.value === value || (detector.labelFor ? detector.labelFor(r) : '').toLowerCase() === String(value).toLowerCase();
-          } else {
-            const text = r.getAttribute('data-value') || r.getAttribute('aria-label') || r.innerText.trim();
-            return text === value || text.toLowerCase() === String(value).toLowerCase();
+      // Checkbox group
+      const groupCheckboxes = document.querySelectorAll(
+        `input[type="checkbox"][data-jobfill-group="${cssEscape(id)}"], [role="checkbox"][data-jobfill-group="${cssEscape(id)}"]`
+      );
+      if (groupCheckboxes.length) {
+        const valList = Array.isArray(value) ? value : (Array.isArray(multiValues) ? multiValues : [value]);
+        let anyClicked = false;
+
+        const getBoxText = (box) => {
+          if (box.tagName === 'INPUT' && box.value) return box.value.trim().toLowerCase();
+          const fromUtil = utils.getChoiceOptionText ? utils.getChoiceOptionText(box) : '';
+          if (fromUtil) return fromUtil.trim().toLowerCase();
+          return (
+            box.getAttribute('data-answer-value') ||
+            box.getAttribute('aria-label') ||
+            box.innerText ||
+            box.textContent ||
+            ''
+          ).trim().toLowerCase();
+        };
+
+        for (const rawVal of valList) {
+          if (!rawVal) continue;
+          const targetVal = String(rawVal).trim().toLowerCase();
+
+          // 1. Exact match or prefix-stripped match
+          let targetBox = Array.from(groupCheckboxes).find((b) => {
+            const t = getBoxText(b);
+            const cleanT = t.replace(/^[a-z]\.\s*/i, '').trim();
+            const cleanVal = targetVal.replace(/^[a-z]\.\s*/i, '').trim();
+            return t === targetVal || cleanT === cleanVal;
+          });
+
+          // 2. Dash normalization (e.g. 0–2 vs 0-2)
+          if (!targetBox) {
+            targetBox = Array.from(groupCheckboxes).find((b) => {
+              const cleanT = getBoxText(b).replace(/[–—]/g, '-');
+              const cleanVal = targetVal.replace(/[–—]/g, '-');
+              return cleanT.includes(cleanVal) || cleanVal.includes(cleanT);
+            });
           }
+
+          // 3. Substring match fallback
+          if (!targetBox && targetVal.length >= 3) {
+            targetBox = Array.from(groupCheckboxes).find((b) => {
+              const t = getBoxText(b);
+              return t.includes(targetVal) || targetVal.includes(t);
+            });
+          }
+
+          if (targetBox) {
+            const isChecked = targetBox.checked || targetBox.getAttribute('aria-checked') === 'true';
+            if (!isChecked) {
+              const clickTarget = targetBox.closest('.docssharedWizToggleLabeledContainer') || targetBox;
+              clickTarget.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+              clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+              clickTarget.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+              clickTarget.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+              if (typeof clickTarget.click === 'function') clickTarget.click();
+              if (typeof targetBox.click === 'function' && clickTarget !== targetBox) targetBox.click();
+              clickTarget.dispatchEvent(new Event('click', { bubbles: true }));
+              clickTarget.dispatchEvent(new Event('change', { bubbles: true }));
+              if (targetBox.tagName === 'INPUT') targetBox.checked = true;
+              if (targetBox.setAttribute) targetBox.setAttribute('aria-checked', 'true');
+            }
+            anyClicked = true;
+          }
+        }
+
+        if (anyClicked) {
+          filledCount++;
+          if (confidence === 'low') { flagField(groupCheckboxes[0]); needsReview.push(item.label || id); }
+        }
+        continue;
+      }
+
+      // Radio group
+      const groupRadios = document.querySelectorAll(`input[type="radio"][data-jobfill-group="${cssEscape(id)}"], [role="radio"][data-jobfill-group="${cssEscape(id)}"]`);
+      if (groupRadios.length) {
+        const valLower = String(value).trim().toLowerCase();
+        const getRadioText = (r) => {
+          if (r.tagName === 'INPUT' && r.value) return r.value.trim().toLowerCase();
+          const fromUtil = utils.getChoiceOptionText ? utils.getChoiceOptionText(r) : '';
+          if (fromUtil) return fromUtil.trim().toLowerCase();
+          return (
+            r.getAttribute('data-value') ||
+            r.getAttribute('aria-label') ||
+            r.innerText ||
+            r.textContent ||
+            ''
+          ).trim().toLowerCase();
+        };
+
+        // 1. Exact match or prefix-stripped match (e.g. "B. Node.js..." -> "Node.js...")
+        let target = Array.from(groupRadios).find((r) => {
+          const t = getRadioText(r);
+          const cleanT = t.replace(/^[a-z]\.\s*/i, '').trim();
+          const cleanVal = valLower.replace(/^[a-z]\.\s*/i, '').trim();
+          return t === valLower || cleanT === cleanVal || cleanT === valLower || t === cleanVal;
         });
+
+        // 2. Dash normalization (e.g. 0–2 vs 0-2)
+        if (!target) {
+          target = Array.from(groupRadios).find((r) => {
+            const cleanT = getRadioText(r).replace(/[–—]/g, '-');
+            const cleanVal = valLower.replace(/[–—]/g, '-');
+            return cleanT.includes(cleanVal) || cleanVal.includes(cleanT);
+          });
+        }
+
+        // 2. Semantic synonym matching
+        if (!target) {
+          if (valLower === 'yes') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t === 'yes' || t.startsWith('yes') || t.includes('agree') || t.includes('true') || t.includes('willing') || t.includes('comfortable');
+            });
+          } else if (valLower === 'no') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t === 'no' || t.startsWith('no') || t.includes('none') || t === '0' || t.includes('never') || t.includes('nil');
+            });
+          } else if (valLower === '0') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t === '0' || t.includes('none') || t.includes('zero') || t.includes('nil') || t === 'no' || t.startsWith('no');
+            });
+          } else if (valLower === 'immediate') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t.includes('immediate') || t.includes('0 days') || t.includes('15 days') || t.includes('< 15') || t === 'yes';
+            });
+          } else if (valLower === 'fresher') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t.includes('fresher') || t.includes('0 years') || t.includes('0-1') || t.includes('entry');
+            });
+          } else if (valLower === 'hybrid') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t.includes('hybrid') || t.includes('office') || t.includes('any') || t.includes('both');
+            });
+          } else if (valLower === 'male') {
+            target = Array.from(groupRadios).find((r) => {
+              const t = getRadioText(r);
+              return t === 'male' || t.startsWith('male');
+            });
+          }
+        }
+
+        // 3. Substring matching fallback
+        if (!target) {
+          target = Array.from(groupRadios).find((r) => {
+            const t = getRadioText(r);
+            return valLower.length >= 2 && (t.includes(valLower) || valLower.includes(t));
+          });
+        }
         if (target) {
           if (target.tagName === 'INPUT') {
             target.checked = true;
           }
-          target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-          target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-          target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-          target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-          if (typeof target.click === 'function') target.click();
-          target.dispatchEvent(new Event('click', { bubbles: true }));
-          target.dispatchEvent(new Event('change', { bubbles: true }));
+          const clickTarget = target.closest('.docssharedWizToggleLabeledContainer') || target;
+          clickTarget.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          clickTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+          clickTarget.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+          clickTarget.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+          if (typeof clickTarget.click === 'function') clickTarget.click();
+          if (typeof target.click === 'function' && clickTarget !== target) target.click();
+          clickTarget.dispatchEvent(new Event('click', { bubbles: true }));
+          clickTarget.dispatchEvent(new Event('change', { bubbles: true }));
+          if (target.setAttribute) target.setAttribute('aria-checked', 'true');
           filledCount++;
           if (confidence === 'low') { flagField(target); needsReview.push(item.label || id); }
         }
         continue;
       }
 
-      const el = document.querySelector(`[${FIELD_ID_ATTR}="${CSS.escape(id)}"]`);
+      const el = document.querySelector(`[${FIELD_ID_ATTR}="${cssEscape(id)}"]`);
       if (!el) continue;
 
       if (el.type === 'checkbox') {
@@ -363,16 +611,27 @@
         } else {
           needsReview.push(item.label || id);
         }
-      } else if (el.type === 'file') {
-        if (resumeFile) {
-          const success = attachFileToInput(el, resumeFile);
-          if (success) {
-            filledCount++;
+      } else if (el.type === 'file' || item.value === 'UPLOAD_RESUME' || (el.querySelector && el.querySelector('input[type="file"]'))) {
+        const fileInput = el.type === 'file' ? el : (el.querySelector ? el.querySelector('input[type="file"]') : el);
+        if (fileInput && fileInput.type === 'file') {
+          if (resumeFile) {
+            const success = attachFileToInput(fileInput, resumeFile);
+            if (success) {
+              filledCount++;
+            } else {
+              flagField(fileInput);
+              const container = (fileInput.closest ? fileInput.closest('.keka-file-upload, [class*="upload"], [class*="drop"], label') : null) || fileInput.parentElement;
+              if (container && container !== document.body) flagField(container);
+              needsReview.push(`${item.label || id} (please click to attach resume)`);
+            }
           } else {
-            needsReview.push(`${item.label || id} (could not attach automatically — attach manually)`);
+            flagField(fileInput);
+            const container = (fileInput.closest ? fileInput.closest('.keka-file-upload, [class*="upload"], [class*="drop"], label') : null) || fileInput.parentElement;
+            if (container && container !== document.body) flagField(container);
+            needsReview.push(`${item.label || id} (save resume in extension to autofill)`);
           }
         } else {
-          needsReview.push(`${item.label || id} (file upload — save a resume in the extension to auto-upload)`);
+          needsReview.push(item.label || id);
         }
       } else {
         if (value === '' || value === null || value === undefined) {
@@ -487,12 +746,12 @@
       for (const item of customSelectItems) {
         const { id, value, confidence } = item;
         if (!value) {
-          const csEl = document.querySelector(`[${FIELD_ID_ATTR}="${CSS.escape(id)}"]`);
+          const csEl = document.querySelector(`[${FIELD_ID_ATTR}="${cssEscape(id)}"]`);
           if (csEl) flagField(csEl);
           needsReview.push(item.label || id);
           continue;
         }
-        const triggerEl = document.querySelector(`[${FIELD_ID_ATTR}="${CSS.escape(id)}"]`);
+        const triggerEl = document.querySelector(`[${FIELD_ID_ATTR}="${cssEscape(id)}"]`);
         if (!triggerEl) continue;
 
         const ok = await fillCustomSelect(triggerEl, value, item._options || []);

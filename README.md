@@ -25,9 +25,30 @@ doesn't literally state (e.g. short "why this company" answers).
 2. Paste your **resume as plain text** into the resume box.
 3. Optionally attach your actual **resume file** — used only for file-upload
    fields on job portals; the file is never sent to the AI.
-4. Paste a **Gemini API key** (get one free at https://aistudio.google.com/apikey).
-   The key is stored only in your browser's local storage and sent directly
-   from your browser to Google's Gemini API — never through any third-party server.
+4. Add a **Gemini API key** (get one at https://aistudio.google.com/apikey) in
+   **API Keys & Models**. AI-generated answers need a working provider key.
+   Optionally add an OpenRouter key as a fallback; its free model can be
+   rate-limited or temporarily unavailable. Keys are stored in browser-local
+   storage and sent directly to the selected provider.
+
+### Local Environment Keys
+
+For local development, put provider key arrays in `.env.local`:
+
+```env
+GEMINI_API_KEYS=["your-gemini-key"]
+OPENROUTER_API_KEYS=["your-openrouter-key"]
+```
+
+Comma-separated single-quoted arrays (for example `['key1','key2']`) are also
+accepted.
+
+`.env.local` is ignored by Git. Run `npm run build` after changing it, then
+reload the extension. Non-empty environment arrays take priority; if an array
+is missing or empty, JobFill falls back to the corresponding keys saved in
+**API Keys & Models**. The build writes `env-keys.generated.js`, which contains
+the configured keys and is also ignored by Git. Browser extension bundles are
+inspectable, so do not distribute a build containing personal API keys.
 
 ### Usage
 

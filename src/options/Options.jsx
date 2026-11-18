@@ -2,9 +2,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 const PF_IDS = [
-  'pf-firstname', 'pf-lastname', 'pf-email', 'pf-phone', 'pf-address', 'pf-languages',
+  'pf-firstname', 'pf-lastname', 'pf-email', 'pf-phone', 'pf-whatsapp', 'pf-address', 'pf-nationality', 'pf-languages',
   'pf-university', 'pf-degree', 'pf-major', 'pf-gpa', 'pf-gradyear',
+  'pf-10th-marks', 'pf-10th-year', 'pf-10th-board',
+  'pf-12th-marks', 'pf-12th-year', 'pf-12th-board',
+  'pf-backlogs', 'pf-notice-period', 'pf-work-mode', 'pf-shifts',
   'pf-linkedin', 'pf-github', 'pf-portfolio', 'pf-resumelink', 'pf-skills',
+  'pf-project', 'pf-about-self', 'pf-why-hire',
   'pf-experience', 'pf-current-location', 'pf-comfortable-location', 'pf-stipend', 'pf-ctc', 'pf-in-person',
   'pf-authwork', 'pf-visa', 'pf-gender', 'pf-ethnicity', 'pf-veteran', 'pf-disability'
 ];
@@ -14,18 +18,33 @@ const DEFAULT_PROFILE = {
   'pf-lastname': 'Krishna',
   'pf-email': 'tirumalagirivamshikrishna@gmail.com',
   'pf-phone': '7660098895',
+  'pf-whatsapp': '7660098895',
   'pf-address': 'KHB Diamond Apts Kengeri Satellite town, Bengaluru Karnataka 560060',
+  'pf-nationality': 'Indian',
   'pf-languages': 'English, Kannada, Telugu, Hindi',
   'pf-university': 'Vellore Institute of Technology',
   'pf-degree': 'M.Tech',
   'pf-major': 'Computer Science Engineering',
   'pf-gpa': '8.70',
   'pf-gradyear': '2026',
+  'pf-10th-marks': '90%',
+  'pf-10th-year': '2019',
+  'pf-10th-board': 'CBSE',
+  'pf-12th-marks': '88%',
+  'pf-12th-year': '2021',
+  'pf-12th-board': 'CBSE',
+  'pf-backlogs': '0',
+  'pf-notice-period': 'Immediate',
+  'pf-work-mode': 'Hybrid',
+  'pf-shifts': 'Yes',
   'pf-linkedin': 'https://www.linkedin.com/in/tkvamshi/',
   'pf-github': 'https://github.com/Vamshi7023',
   'pf-portfolio': 'https://portfolio-vamshi-krishna.vercel.app/',
   'pf-resumelink': '',
   'pf-skills': '',
+  'pf-project': 'Built BrowseCart, a high-performance e-commerce backend service using Node.js, Express, MongoDB, and Redis. It solves high-concurrency catalog searching and checkout performance bottlenecks. I personally architected the RESTful APIs, JWT authentication, and distributed Redis caching layer. The hardest technical problem was solving race conditions and cache invalidation during flash-sale inventory updates, which I solved using Redis distributed locks and atomic database operations. GitHub: https://github.com/Vamshi7023 | Portfolio: https://portfolio-vamshi-krishna.vercel.app/',
+  'pf-about-self': 'I am a Full Stack Developer skilled in Node.js, Express, React, and MongoDB/SQL. I build responsive web applications, secure REST APIs, and automated CI/CD pipelines with strong problem-solving and clean code practices.',
+  'pf-why-hire': 'I bring strong foundations in computer science and full-stack software development, with practical experience building scalable backend APIs, Redis caching layers, and responsive React frontends. I write clean, maintainable code, learn quickly, and am ready to make immediate contributions.',
   'pf-experience': 'Fresher',
   'pf-current-location': 'Bengaluru',
   'pf-comfortable-location': 'Yes',
@@ -221,7 +240,8 @@ export default function OptionsApp() {
           name: file.name,
           size: file.size,
           type: file.type,
-          data: base64Data
+          data: base64Data,
+          dataBase64: base64Data
         };
         setResumeFile(fileObj);
         if (extractedText) setResumeText(extractedText);
@@ -859,6 +879,26 @@ export default function OptionsApp() {
             </div>
           ))
         )}
+      </div>
+
+      <div className="panel-card" style={{ marginTop: '16px' }}>
+        <div className="panel-card-header">
+          <div>
+            <h3>Featured Project / Product Built</h3>
+            <p>Automatically fills questions like: &quot;Tell us about a project or product you built. What problem does it solve, what did you personally build, and what was the hardest technical problem you solved? Include GitHub / live-project links.&quot;</p>
+          </div>
+        </div>
+        <div className="form-group span-2" style={{ position: 'relative' }}>
+          <label>Project Story, Architecture, Challenge &amp; Links</label>
+          <textarea
+            className="form-control"
+            rows={4}
+            value={personalDetails['pf-project'] || ''}
+            onChange={(e) => updateField('pf-project', e.target.value)}
+            placeholder="Describe your best project: what problem it solves, what you personally built, the hardest technical problem you solved, and GitHub/demo links."
+          />
+          <CopyButton text={personalDetails['pf-project']} />
+        </div>
       </div>
     </div>
   );

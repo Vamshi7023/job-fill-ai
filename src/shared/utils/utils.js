@@ -48,6 +48,7 @@
       .replace(/\s*\(Required\)\s*$/i, '')              // trailing "(Required)"
       .replace(/\s*\[Required\]\s*$/i, '')
       .replace(/[\s.:\-—]+$/, '')                       // trailing periods, colons, dashes
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -141,6 +142,90 @@
     return found.length > 0 ? found.join(', ') : 'JavaScript, Python';
   }
 
+  function isProjectQuestion(label) {
+    if (!label || typeof label !== 'string') return false;
+    const l = cleanLabel(label).toLowerCase();
+    if (!l) return false;
+
+    // Disqualify simple file attachments or generic name/employer questions
+    if (/\b(?:file|attachment|upload|resume|cv)\b/i.test(l) && !/\b(?:describe|details?|built|problem|solve|project)\b/i.test(l)) {
+      return false;
+    }
+
+    return (
+      /\b(?:tell\s*us|describe|explain|share|give|mention)\b.*\bproject/i.test(l) ||
+      /\bproject[s]?\b.*\b(?:built|developed|created|worked\s*on|designed|shipped|live|github)/i.test(l) ||
+      /\b(?:project|product|system|application|app)\s*(?:or\s*(?:product|project)\s*)?(?:you\s*)?(?:have\s*)?(?:built|created|developed|designed|shipped|worked\s*on)\b/i.test(l) ||
+      /\b(?:1[-–—]2\s*projects?|key\s*projects?|recent\s*projects?|featured\s*projects?)\b/i.test(l) ||
+      /\bhardest\s*technical\s*(?:problem|challenge|issue)\b/i.test(l) ||
+      /\bmost\s*(?:challenging|complex|significant|proud)\s*(?:technical\s*)?(?:problem|challenge|project)\b/i.test(l) ||
+      /\bwhat\s*problem\s*does\s*(?:it|your\s*(?:project|product))\s*solve\b/i.test(l) ||
+      /\bproject\s*(?:details?|description|overview|summary)\b/i.test(l) ||
+      /\btechnical\s*(?:problem|challenge)\s*you\s*(?:solved|overcame|faced)\b/i.test(l) ||
+      /\bproduct\s*you\s*(?:personally\s*)?(?:have\s*)?built\b/i.test(l) ||
+      /\bwhat\s*did\s*you\s*(?:personally\s*)?(?:build|develop)\b/i.test(l)
+    );
+  }
+
+  function isProjectLinkQuestion(label, fieldType) {
+    if (!label || typeof label !== 'string') return false;
+    const l = cleanLabel(label).toLowerCase();
+    if (!l) return false;
+
+    // If it's explicitly asking for a narrative story/challenge, it's NOT just a link
+    if (/\b(?:tell\s*us|describe|explain|what\s*problem|hardest|personally\s*build)\b/i.test(l)) {
+      return false;
+    }
+
+    // Explicit project link/URL questions
+    if (/\b(?:project|live|demo|deployed)\s*(?:link|url|website|demo|site)\b/i.test(l) ||
+        /\b(?:link|url)\s*(?:to|of)?\s*(?:your\s*)?(?:project|product|demo)\b/i.test(l) ||
+        /\bgithub\s*\/\s*(?:live|demo|project)\s*link\b/i.test(l) ||
+        /\bproject\s*github\s*(?:link|url)?\b/i.test(l)) {
+      return true;
+    }
+
+    if (fieldType === 'url' && /\bproject\b/i.test(l)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  function getChoiceOptionText(el) {
+    if (!el) return '';
+    // 1. Direct answer attributes (Google Forms, Greenhouse, WAI-ARIA)
+    const directAttr = el.getAttribute ? (el.getAttribute('data-answer-value') || el.getAttribute('data-value') || el.getAttribute('aria-label')) : null;
+    if (directAttr && directAttr.trim()) return directAttr.trim();
+
+    // 2. Google Forms specific label container
+    const gContainer = el.closest ? el.closest('.docssharedWizToggleLabeledContainer, [class*="ToggleLabeledContainer"]') : null;
+    if (gContainer) {
+      const content = gContainer.querySelector('.docssharedWizToggleLabeledContent, .exportLabel, .aDTYNe, [class*="ToggleLabeledContent"]');
+      if (content && content.innerText && content.innerText.trim()) {
+        return content.innerText.trim();
+      }
+    }
+
+    // 3. Closest standard label
+    const label = el.closest ? el.closest('label') : null;
+    if (label && label.innerText && label.innerText.trim()) {
+      return label.innerText.trim();
+    }
+
+    // 4. Closest row or list item container text
+    const parentCard = el.closest ? el.closest('.eEgANe, tr, li, [role="listitem"]') : null;
+    if (parentCard) {
+      const textEl = parentCard.querySelector('.aDTYNe, .exportLabel, label, span[class*="label"], [class*="Content"]');
+      if (textEl && textEl.innerText && textEl.innerText.trim()) {
+        return textEl.innerText.trim();
+      }
+    }
+
+    // 5. Direct element text
+    return (el.innerText || el.textContent || el.value || '').trim();
+  }
+
   root.JobFill.Utils = {
     isVisible,
     isGenericLabel,
@@ -156,7 +241,10 @@
     isPlaceholderOption,
     isSpokenLanguageText,
     isProgrammingLanguageText,
-    extractProgrammingLanguages
+    extractProgrammingLanguages,
+    isProjectQuestion,
+    isProjectLinkQuestion,
+    getChoiceOptionText
   };
 })();
 

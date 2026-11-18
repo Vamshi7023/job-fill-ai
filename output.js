@@ -6,18 +6,33 @@ const PF_IDS = [
   "pf-lastname",
   "pf-email",
   "pf-phone",
+  "pf-whatsapp",
   "pf-address",
+  "pf-nationality",
   "pf-languages",
   "pf-university",
   "pf-degree",
   "pf-major",
   "pf-gpa",
   "pf-gradyear",
+  "pf-10th-marks",
+  "pf-10th-year",
+  "pf-10th-board",
+  "pf-12th-marks",
+  "pf-12th-year",
+  "pf-12th-board",
+  "pf-backlogs",
+  "pf-notice-period",
+  "pf-work-mode",
+  "pf-shifts",
   "pf-linkedin",
   "pf-github",
   "pf-portfolio",
   "pf-resumelink",
   "pf-skills",
+  "pf-project",
+  "pf-about-self",
+  "pf-why-hire",
   "pf-experience",
   "pf-current-location",
   "pf-comfortable-location",
@@ -36,18 +51,33 @@ const DEFAULT_PROFILE = {
   "pf-lastname": "Krishna",
   "pf-email": "tirumalagirivamshikrishna@gmail.com",
   "pf-phone": "7660098895",
+  "pf-whatsapp": "7660098895",
   "pf-address": "KHB Diamond Apts Kengeri Satellite town, Bengaluru Karnataka 560060",
+  "pf-nationality": "Indian",
   "pf-languages": "English, Kannada, Telugu, Hindi",
   "pf-university": "Vellore Institute of Technology",
   "pf-degree": "M.Tech",
   "pf-major": "Computer Science Engineering",
   "pf-gpa": "8.70",
   "pf-gradyear": "2026",
+  "pf-10th-marks": "90%",
+  "pf-10th-year": "2019",
+  "pf-10th-board": "CBSE",
+  "pf-12th-marks": "88%",
+  "pf-12th-year": "2021",
+  "pf-12th-board": "CBSE",
+  "pf-backlogs": "0",
+  "pf-notice-period": "Immediate",
+  "pf-work-mode": "Hybrid",
+  "pf-shifts": "Yes",
   "pf-linkedin": "https://www.linkedin.com/in/tkvamshi/",
   "pf-github": "https://github.com/Vamshi7023",
   "pf-portfolio": "https://portfolio-vamshi-krishna.vercel.app/",
   "pf-resumelink": "",
   "pf-skills": "",
+  "pf-project": "Built BrowseCart, a high-performance e-commerce backend service using Node.js, Express, MongoDB, and Redis. It solves high-concurrency catalog searching and checkout performance bottlenecks. I personally architected the RESTful APIs, JWT authentication, and distributed Redis caching layer. The hardest technical problem was solving race conditions and cache invalidation during flash-sale inventory updates, which I solved using Redis distributed locks and atomic database operations. GitHub: https://github.com/Vamshi7023 | Portfolio: https://portfolio-vamshi-krishna.vercel.app/",
+  "pf-about-self": "I am a Full Stack Developer skilled in Node.js, Express, React, and MongoDB/SQL. I build responsive web applications, secure REST APIs, and automated CI/CD pipelines with strong problem-solving and clean code practices.",
+  "pf-why-hire": "I bring strong foundations in computer science and full-stack software development, with practical experience building scalable backend APIs, Redis caching layers, and responsive React frontends. I write clean, maintainable code, learn quickly, and am ready to make immediate contributions.",
   "pf-experience": "Fresher",
   "pf-current-location": "Bengaluru",
   "pf-comfortable-location": "Yes",
@@ -223,7 +253,8 @@ function OptionsApp() {
           name: file.name,
           size: file.size,
           type: file.type,
-          data: base64Data
+          data: base64Data,
+          dataBase64: base64Data
         };
         setResumeFile(fileObj);
         if (extractedText) setResumeText(extractedText);
@@ -654,7 +685,16 @@ function OptionsApp() {
       value: record.description || "",
       onChange: (e) => updateExperienceRecord(index, "description", e.target.value)
     }
-  )))))));
+  )))))), /* @__PURE__ */ React.createElement("div", { className: "panel-card", style: { marginTop: "16px" } }, /* @__PURE__ */ React.createElement("div", { className: "panel-card-header" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", null, "Featured Project / Product Built"), /* @__PURE__ */ React.createElement("p", null, 'Automatically fills questions like: "Tell us about a project or product you built. What problem does it solve, what did you personally build, and what was the hardest technical problem you solved? Include GitHub / live-project links."'))), /* @__PURE__ */ React.createElement("div", { className: "form-group span-2", style: { position: "relative" } }, /* @__PURE__ */ React.createElement("label", null, "Project Story, Architecture, Challenge & Links"), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      className: "form-control",
+      rows: 4,
+      value: personalDetails["pf-project"] || "",
+      onChange: (e) => updateField("pf-project", e.target.value),
+      placeholder: "Describe your best project: what problem it solves, what you personally built, the hardest technical problem you solved, and GitHub/demo links."
+    }
+  ), /* @__PURE__ */ React.createElement(CopyButton, { text: personalDetails["pf-project"] }))));
   const renderLinksSection = () => /* @__PURE__ */ React.createElement("div", { className: "section-anchor", id: "section-links" }, /* @__PURE__ */ React.createElement("div", { className: "panel-card" }, /* @__PURE__ */ React.createElement("div", { className: "panel-card-header" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", null, "5 \xB7 Websites, Profiles & Compensation"), /* @__PURE__ */ React.createElement("p", null, "Public profile links and salary expectations."))), /* @__PURE__ */ React.createElement("div", { className: "form-grid" }, /* @__PURE__ */ React.createElement("div", { className: "form-group span-2", style: { position: "relative" } }, /* @__PURE__ */ React.createElement("label", null, "LinkedIn Profile URL"), /* @__PURE__ */ React.createElement(
     "input",
     {

@@ -22,14 +22,18 @@
 
   function isFieldEmpty(field) {
     if (!field) return true;
-    if (field.tag === 'radio-group') {
-      const radios = document.querySelectorAll(`input[type="radio"][data-jobfill-group="${CSS.escape(field.id)}"], [role="radio"][data-jobfill-group="${CSS.escape(field.id)}"]`);
-      return !Array.from(radios).some((r) => r.checked || r.getAttribute('aria-checked') === 'true');
+    if (field.tag === 'radio-group' || field.tag === 'checkbox-group') {
+      const escapeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(field.id) : field.id;
+      const items = document.querySelectorAll(
+        `input[data-jobfill-group="${escapeId}"], [role="radio"][data-jobfill-group="${escapeId}"], [role="checkbox"][data-jobfill-group="${escapeId}"]`
+      );
+      return !Array.from(items).some((r) => r.checked || r.getAttribute('aria-checked') === 'true');
     }
 
     // Custom dropdown / combobox
     if (field.tag === 'custom-select' || field.tag === 'combobox') {
-      const trigger = document.querySelector(`[${FIELD_ID_ATTR}="${CSS.escape(field.id)}"]`);
+      const escapeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(field.id) : field.id;
+      const trigger = document.querySelector(`[${FIELD_ID_ATTR}="${escapeId}"]`);
       if (!trigger) return true;
       const filledVal = trigger.getAttribute('data-jobfill-value');
       if (filledVal) return false;
@@ -43,7 +47,8 @@
       return false;
     }
 
-    const el = document.querySelector(`[${FIELD_ID_ATTR}="${CSS.escape(field.id)}"]`);
+    const escapeId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(field.id) : field.id;
+    const el = document.querySelector(`[${FIELD_ID_ATTR}="${escapeId}"]`);
     if (!el) return true;
 
     if (el.type === 'checkbox') {
@@ -97,9 +102,11 @@
 
   function scanFields() {
     const detector = root.JobFill.LabelDetector || {};
-    const nodes = Array.from(document.querySelectorAll('input, select, textarea, [role="radiogroup"]'));
+    const utils = root.JobFill.Utils || {};
+    const nodes = Array.from(document.querySelectorAll('input, select, textarea, [role="radiogroup"], [role="group"], [role="listitem"]'));
     const fields = [];
     const radioGroupsSeen = new Set();
+    const checkboxGroupsSeen = new Set();
     let counter = 0;
 
     manualUploadElements = [];
@@ -116,23 +123,67 @@
     }
 
     for (const el of nodes) {
+      // 1. Google Forms / WAI-ARIA Radio Groups
       if (el.getAttribute('role') === 'radiogroup') {
-        const radios = Array.from(el.querySelectorAll('[role="radio"]'));
+        const radios = Array.from(el.querySelectorAll('[role="radio"]')).filter((r) => isVisible(r));
         if (!radios.length) continue;
         const options = radios.map((r) => {
-          const text = r.getAttribute('data-value') || r.getAttribute('aria-label') || r.innerText.trim();
+          const text = (utils.getChoiceOptionText ? utils.getChoiceOptionText(r) : '') || (r.value || r.innerText || '').trim();
           return { value: text, text: text };
-        });
+        }).filter((o) => o.text);
+        if (!options.length) continue;
+        const groupCard = el.closest('[role="listitem"], fieldset, .geS5n, .Qr7Oae') || el;
+        const headingEl = groupCard.querySelector(
+          'legend, [role="heading"], [class*="M7eMe"], .M7eMe, [jsname="r3E8ec"], [class*="heading"], [class*="title"], [data-automation-id="questionTitle"]'
+        );
+        const questionLabel = headingEl ? (headingEl.innerText || headingEl.textContent || '').trim() : '';
+
         const id = assignId(el, counter++);
         radios.forEach((r) => r.setAttribute('data-jobfill-group', id));
         fields.push({
           id,
           tag: 'radio-group',
-          label: (detector.labelFor ? detector.labelFor(el) : '') || el.getAttribute('aria-label') || (detector.findGroupLabel ? detector.findGroupLabel(radios) : '') || options.map((o) => o.text).join(' / '),
+          label: questionLabel || (detector.labelFor ? detector.labelFor(el) : '') || el.getAttribute('aria-label') || (detector.findGroupLabel ? detector.findGroupLabel(radios) : '') || options.map((o) => o.text).join(' / '),
           options: options.map((o) => ({ value: o.value, text: o.text }))
         });
         continue;
       }
+
+      // 2. Google Forms / WAI-ARIA Checkbox Groups (e.g. [role="group"] or [role="listitem"] containing checkboxes)
+      if (el.getAttribute('role') === 'group' || (el.getAttribute('role') === 'listitem' && el.querySelector('[role="checkbox"]'))) {
+        const checkboxes = Array.from(el.querySelectorAll('[role="checkbox"]')).filter((c) => isVisible(c));
+        if (checkboxes.length) {
+          const groupCard = el.closest('[role="listitem"], fieldset, .geS5n, .Qr7Oae') || el;
+          if (checkboxGroupsSeen.has(groupCard)) continue;
+          checkboxGroupsSeen.add(groupCard);
+
+          const headingEl = groupCard.querySelector(
+            'legend, [role="heading"], [class*="M7eMe"], .M7eMe, [jsname="r3E8ec"], [class*="heading"], [class*="title"], [data-automation-id="questionTitle"]'
+          );
+          const questionLabel = headingEl ? (headingEl.innerText || headingEl.textContent || '').trim() : '';
+
+          const options = checkboxes.map((c) => {
+            const optText = (utils.getChoiceOptionText ? utils.getChoiceOptionText(c) : '') || (c.value || c.innerText || '').trim();
+            return { value: optText, text: optText };
+          }).filter((o) => o.text);
+
+          if (options.length) {
+            const id = assignId(groupCard, counter++);
+            checkboxes.forEach((c) => c.setAttribute('data-jobfill-group', id));
+            fields.push({
+              id,
+              tag: 'checkbox-group',
+              label: questionLabel || (detector.labelFor ? detector.labelFor(groupCard) : '') || options.map((o) => o.text).join(' / '),
+              options
+            });
+            continue;
+          }
+        }
+        // If it's just a generic container without checkboxes, don't treat as field
+        if (el.getAttribute('role') === 'group' || el.getAttribute('role') === 'listitem') continue;
+      }
+
+      if (el.getAttribute('role') === 'listitem') continue;
 
       if (el.disabled || el.readOnly) continue;
       const type = (el.type || 'text').toLowerCase();
@@ -161,6 +212,52 @@
       const id = assignId(el, counter++);
 
       if (type === 'checkbox') {
+        // Try to group checkboxes by their parent question card
+        // Google Forms / similar: multiple checkboxes share one question heading
+        const cardSelectors = [
+          '[role="listitem"]', 'fieldset', '[data-item-id]', '.geS5n', '.Qr7Oae',
+          '[jsmodel]', '[class*="form-group"]', '[class*="questionItem"]'
+        ];
+        let groupCard = null;
+        for (const sel of cardSelectors) {
+          groupCard = el.closest(sel);
+          if (groupCard) break;
+        }
+
+        if (groupCard) {
+          // Use the card element as the group key to avoid re-processing
+          if (checkboxGroupsSeen.has(groupCard)) continue;
+          checkboxGroupsSeen.add(groupCard);
+
+          // Collect all checkboxes within this card
+          const groupCheckboxes = Array.from(groupCard.querySelectorAll('input[type="checkbox"]')).filter((c) => isVisible(c));
+          if (!groupCheckboxes.length) continue;
+
+          // Find the question label from heading/legend (bypass the <=2 input guard)
+          const headingEl = groupCard.querySelector(
+            'legend, [role="heading"], [class*="M7eMe"], .M7eMe, [jsname="r3E8ec"], [class*="heading"], [class*="title"], [data-automation-id="questionTitle"]'
+          );
+          const questionLabel = headingEl ? (headingEl.innerText || headingEl.textContent || '').trim() : '';
+
+          const options = groupCheckboxes.map((c) => {
+            const optLabel = (detector.labelFor ? detector.labelFor(c) : '') || c.value || c.name || '';
+            return { value: optLabel, text: optLabel };
+          });
+
+          if (options.length && (questionLabel || options[0].text)) {
+            const groupId = assignId(groupCard, counter++);
+            groupCheckboxes.forEach((c) => c.setAttribute('data-jobfill-group', groupId));
+            fields.push({
+              id: groupId,
+              tag: 'checkbox-group',
+              label: questionLabel || options.map((o) => o.text).join(' / '),
+              options
+            });
+            continue;
+          }
+        }
+
+        // Fallback: individual checkbox with its own label
         fields.push({ id, tag: 'checkbox', label: (detector.labelFor ? detector.labelFor(el) : '') || el.name || 'checkbox' });
         continue;
       }
@@ -178,6 +275,15 @@
       }
 
       if (['text', 'email', 'tel', 'url', 'number', 'date', 'search'].includes(type) || el.tagName === 'TEXTAREA') {
+        // Skip input fields that belong to a radio group or checkbox "Other:" specification option
+        if (
+          (el.closest && el.closest('[role="radio"], [role="checkbox"], [role="radiogroup"]')) ||
+          (el.getAttribute && (el.getAttribute('aria-label') === 'Other response' || el.getAttribute('data-initial-value') === '__other_option__')) ||
+          (el.classList?.contains && el.classList.contains('quantumWizTextinputPaperinputInput') && el.closest?.('.docssharedWizToggleLabeledContainer, [class*="Radio"], [class*="radio"]'))
+        ) {
+          continue;
+        }
+
         const isCombobox = el.getAttribute('role') === 'combobox' ||
                            el.getAttribute('aria-haspopup') === 'listbox' ||
                            el.getAttribute('aria-autocomplete') === 'list' ||

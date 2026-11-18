@@ -1,4 +1,10 @@
 // JobFill AI — Background Service Worker Entry Point
+try {
+  importScripts('env-keys.generated.js');
+} catch (err) {
+  console.warn('JobFill AI: Environment key config is unavailable; using extension storage.');
+}
+
 importScripts(
   'src/shared/utils/utils.js',
   'src/shared/constants/rules.js',
@@ -23,13 +29,13 @@ async function getValuesCached(params) {
 
   const cacheKey = computeCacheKey(pageContext.url, fields);
   const cached = precomputeCache.get(cacheKey);
-  if (cached && (Date.now() - cached.timestamp < CACHE_TTL_MS)) {
+  if (cached && cached.values && cached.values.length > 0 && (Date.now() - cached.timestamp < CACHE_TTL_MS)) {
     console.log(`⚡ JobFill AI: Cache hit for ${pageContext.url} (${cached.values.length} values)`);
     return { values: cached.values, fromCache: true };
   }
 
   const result = await self.JobFill.Evaluator.getValues({ resumeText, fields, pageContext });
-  if (result && Array.isArray(result.values)) {
+  if (result && Array.isArray(result.values) && result.values.length > 0) {
     if (precomputeCache.size > 50) {
       const oldestKey = precomputeCache.keys().next().value;
       precomputeCache.delete(oldestKey);

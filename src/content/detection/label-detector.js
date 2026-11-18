@@ -47,6 +47,10 @@
       '[class*="form_group"]',
       '[class*="form_field"]',
       '[class*="field"]',
+      '[jsmodel]',
+      '[data-item-id]',
+      '.geS5n',
+      '.Qr7Oae',
       'li'
     ];
 
@@ -57,7 +61,7 @@
         // Guard: only consider this a single-question card if it contains <= 2 interactive inputs
         const interactiveInputs = current.querySelectorAll('input:not([type="hidden"]), select, textarea');
         if (interactiveInputs.length <= 2) {
-          const labelEl = current.querySelector('label, [role="heading"], [class*="heading"], [class*="title"], [class*="label"], [data-automation-id="questionTitle"], legend');
+          const labelEl = current.querySelector('label, [role="heading"], [class*="heading"], [class*="title"], [class*="label"], [class*="M7eMe"], .M7eMe, [jsname="r3E8ec"], [data-automation-id="questionTitle"], legend');
           if (labelEl && !labelEl.contains(el)) {
             const text = cleanLabel(labelEl.innerText ? labelEl.innerText.trim() : '');
             if (text && !isGenericLabel(text)) return text;
@@ -83,7 +87,7 @@
           // Reject if it contains other interactive inputs
           if (!candidate.querySelector('input:not([type="hidden"]), select, textarea')) {
             const text = cleanLabel(candidate.innerText ? candidate.innerText.trim() : '');
-            if (text && text.length < 200 && !isGenericLabel(text)) {
+            if (text && text.length < 1000 && !isGenericLabel(text)) {
               return text;
             }
           }
@@ -143,7 +147,7 @@
       if (node.querySelector('input:not([type="hidden"]), select, textarea')) continue;
 
       const text = node.innerText && node.innerText.trim();
-      if (!text || text.length > 180 || isGenericLabel(text)) continue;
+      if (!text || text.length > 1000 || isGenericLabel(text)) continue;
 
       const nodeRect = node.getBoundingClientRect();
       if (nodeRect.width === 0 && nodeRect.height === 0) continue;

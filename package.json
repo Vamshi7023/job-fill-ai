@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node tests/test_education_fixes.js && node tests/test_dropdown_passive_scan.js"
+    "test": "node tests/test_education_fixes.js && node tests/test_dropdown_passive_scan.js && node tests/test_project_fill.js && node tests/test_full_35_fields.js && node tests/test_file_attachment.js && node tests/test_llm_client.js && node tests/test_google_forms_assessment.js"
   },
   "dependencies": {
     "react": "^19.3.1",

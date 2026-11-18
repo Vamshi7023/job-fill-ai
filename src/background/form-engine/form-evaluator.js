@@ -3,8 +3,8 @@
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
-  const AI_BATCH_SIZE = 30;
-  const AI_QUEUE_WORKERS = 2;
+  const AI_BATCH_SIZE = 12;
+  const AI_QUEUE_WORKERS = 3;
 
   async function getValues({ resumeText, fields, pageContext }) {
     const chunks = [];
@@ -78,61 +78,105 @@ Rules:
     - If NOT present in the resume or PERSONAL DETAILS, NEVER invent a URL. Leave "value" as "" and confidence as "low" so the user can fill it manually.
 - For CTC and stipend questions, use "Current CTC" and "Current Stipend" directly from PERSONAL DETAILS if present. Otherwise leave "" with low confidence. Never guess salary, notice period, work authorization, or relocation answers.
 - For questions about availability for in-person interviews or last rounds, use "Available for In-Person Interview".
-- For open-ended/essay questions (tag "textarea", or any question asking about role, responsibilities, problems solved, impact, achievements, motivation, etc.), you MUST write an actual answer. Do NOT leave "value" as "" unless the resume is essentially blank.
+- For open-ended/essay/project questions (tag "textarea", OR any question asking about a project/product built, hardest technical problem, role, responsibilities, problems solved, impact, achievements, motivation, fit, etc., EVEN IF the tag is "input" or "combobox"): you MUST write an actual substantive answer using the resume/profile. NEVER leave "value" as "" unless the resume is essentially blank.
+  * PROJECT / PRODUCT BUILT & HARDEST TECHNICAL CHALLENGE QUESTIONS:
+    - When a question asks about a project or product built (e.g., "Tell us about a project or product you built. What problem does it solve, what did you personally build, and what was the hardest technical problem you solved? Include GitHub / live-project links if available"):
+      - If the PERSONAL DETAILS section contains "pf-project" or "Project / Product Built", prioritize using that information directly.
+      - Answer each sub-part clearly: (1) what project was built, (2) the core problem it solves, (3) what the candidate personally designed/built, (4) the hardest technical problem solved (e.g. concurrency, caching, data consistency, latency, scale), and (5) candidate's GitHub / live project links.
+      - This rule applies whether the field is rendered as a <textarea> OR as a single-line text <input> (as commonly done on Google Forms).
   * GROUNDING FOR ESSAYS: Every specific in the answer (project, technology, employer, number, outcome) must come from the resume. You may choose which real experience to highlight and how to explain it, and you may describe real work in a natural, first-person way. You may NOT invent metrics, incidents, team sizes, technologies, or outcomes that the resume does not support. If a question asks for something the resume doesn't cover (e.g. "describe a time you led a team of 10"), answer honestly with the closest real experience, or say the candidate hasn't done exactly that yet and describe what they have done instead.
   * Pick the most relevant real example for the role: for backend roles use the Node.js localization pipeline, the Express/Azure DevOps REST service, the CI/CD pipelines, or the Redis-cached BrowseCart API; for frontend roles use React projects and the performance improvements; for full stack roles combine them.
   * Set "confidence" to "medium" for these so the person can review them.
-  * ANSWER FORMAT (choose by question type):
-    - USE BULLET POINTS when the question asks for: responsibilities, duties, achievements, accomplishments, project details, technologies used, key skills, "describe your experience with X", or any list-like content.
-      Format: 2-4 bullets, one line each, each starting with an action verb (Built, Configured, Reduced, Designed, Deployed). Put each bullet on its own line, prefixed with "- ". No other markdown (no bold, no headers, no fancy symbols). Include one real number from the resume where it fits (e.g. 14 languages, 1,200+ files, 30+ PRs, 35% faster fetch time).
-    - USE A SHORT PARAGRAPH when the question asks for: "why do you want this role", "why this company", "tell us about yourself", motivation, career goals, strengths, a challenge you solved, teamwork, or anything personal or behavioral.
-      Format: 2-4 sentences, under about 70 words, natural first-person voice, one concrete example from the resume, no bullets.
-    - SHORT LIMITS: If the field has a small maxLength (under about 200 characters), write one tight sentence with no bullets.
-    - SINGLE-LINE INPUTS: If the field type is a single-line text input (not a textarea), never include line breaks or bullets. Use one sentence or a comma-separated list.
-    - If unsure which format fits, use a short paragraph.
+  * ANSWER FORMAT & BREVITY (HIGH PRIORITY — STRICTLY SHORT & FAST):
+    - Keep all narrative and essay answers SHORT, CONCISE, and PUNCHY: 1-2 tight sentences or 2 short bullets (maximum 20-35 words per question).
+    - Absolutely NO fluff, NO filler, NO preamble ("I am passionate about...", "Throughout my career...", "Honestly, I haven't..."). State directly what was done/built and the tech used.
+    - AI-generated code or debugging questions: In 1-2 tight sentences, state a concrete technical bug caught (e.g. missing validation middleware, unhandled rejections), how you verified it in Postman/docs, and the fix. Keep under 30 words.
+    - Single-line inputs: 1 concise sentence without line breaks.
+    - Textareas: 1-2 tight sentences or 2 brief bullets.
+    - Speed and brevity are essential. Never write long essays or rambling paragraphs.
   * HUMAN VOICE:
-    - Write like a real person typed it into a form, not like an AI cover letter.
-    - Do NOT open with a resume-summary sentence like "I am a [year] [degree] student at [school] with X years of experience in Y, currently working as [title] at [company]." Jump straight into answering the question.
-    - Avoid stock AI phrasing: "I specialize in", "I am eager to", "I am passionate about", "leverage my skills", "proven track record", "contribute effectively", "cutting-edge", "dynamic environment", "seamlessly", "delve into".
-    - Vary sentence length and structure. Mix a short punchy sentence with a longer one. Vary phrasing across different answers; do not reuse the same paragraph.
-    - Prefer a concrete, specific reason over a generic one. Contractions ("I've", "it's") are fine, and starting with "Honestly" or "What draws me to..." occasionally is fine. Don't be stiff.
-    - Bullets should start with the action or result, never "Responsible for...".
-- For select/radio/custom-select fields, you MUST choose from the provided options list. Look at the "options" array in the field descriptor and return the exact "text" value of the best matching option. Do NOT invent a value that isn't in the options list. If none of the options match the candidate's data, return "" with confidence "low".
+    - Write like a real engineer typed it into a form, not like an AI cover letter.
+    - Jump straight into answering the question.
+    - Avoid stock AI phrasing: "I specialize in", "I am eager to", "I am passionate about", "leverage my skills", "proven track record", "cutting-edge".
+- CHOOSING FROM OPTIONS (CRITICAL — SELECT FROM ACTUAL OPTIONS PROVIDED):
+  * Whenever a field has an "options" list: you MUST evaluate the question and the candidate's resume/profile, and select the BEST MATCHING option directly from the provided "options" list.
+  * Return the EXACT string from the "options" list as the "value". Do NOT invent, paraphrase, or alter the option text.
+  * For single-choice fields (radio-group, select, custom-select):
+    - Work setup / location comfort (e.g. "Are you comfortable with work from office setup for next 6 months? Noida Location"): if options are ["Yes", "No"], select "Yes".
+    - Availability to start / joining date (e.g. "If shortlisted, when would you be available to start?"): if options exist (e.g. ["Immediately", "15 days", "1 month"]), select "Immediately".
+    - Relocation / in-person interviews: select "Yes" or the positive confirmation option.
+    - Technical assessment questions (backend, frontend, SQL, Redis, caching, data engineering): select the option that best reflects the candidate's actual tech stack (Node.js, Express, React, TypeScript, Python, SQL, Redis) and experience level (0-2 years / entry level for fresher).
+  * For checkbox groups (tag: "checkbox-group" or multiple-selection):
+    - Return an array of matching option strings (e.g. ["Node.js", "Express.js", "MongoDB"]), or a single matching option string from the "options" list.
+  * For open-ended questions without options:
+    - "Why are you interested in the [Role] role?" (e.g. Data Science Intern, Backend Developer): write a concise 2-3 sentence answer directly connecting the candidate's skills, projects, and coursework to that specific role.
+    - "When would you be available to start?" (text input): answer "Immediately" or the candidate's notice period.
+- For select/radio/custom-select/checkbox-group fields, you MUST choose from the provided options list. Look at the "options" array in the field descriptor and return the exact "text" value of the best matching option. Do NOT invent a value that isn't in the options list. If none of the options match the candidate's data, return "" with confidence "low".
 - For native <select> fields (tag: "select"), copy the exact option text or value as it appears in the options array.
 - For custom dropdowns (tag: "custom-select"), copy the exact option text as it appears in the options array — this text will be used to locate and click the correct item in the DOM.
 - For checkboxes, return true or false, inferring only from resume content or field semantics.
-- For "years of experience" type questions, calculate from the dates in the work experience section. Count only the actual date ranges, do not double count overlapping roles, and do not round up. If the form asks for total professional experience and the resume shows internships or short roles, calculate from those dates honestly (for example, report fractions or "less than 1 year" if the form allows, otherwise the closest honest whole number).
+- For "years of experience" type questions, calculate from the dates in the work experience section honestly.
 - If a field is a file upload (type="file") and it asks for a resume, CV, or curriculum vitae, set its value to "UPLOAD_RESUME" and confidence to "high".
-- If a field is a short factual question (not an essay/textarea one) that only the person can answer and no personal detail matches, leave value "" and confidence "low".
+- If a field is a short factual identifier that only the person can know and no personal detail matches, leave value "" and confidence "low".
 - Respond with ONLY a JSON array, no prose, no markdown fences. Each item: {"id": string, "value": string | boolean, "confidence": "high" | "medium" | "low"}. Use "\\n" for line breaks inside bullet answers so the JSON stays valid. Include every field id you were given exactly once.`;
 
-    const userContent = `RESUME:\n${resumeText}\n\nPAGE: ${pageContext.title} (${pageContext.url})\n\nFIELDS:\n${JSON.stringify(fields, null, 2)}`;
+    const compactFields = fields.map((f) => {
+      const item = {
+        id: f.id,
+        label: f.label || '',
+        tag: f.tag || 'input',
+        type: f.type || 'text'
+      };
+      if (f.options && Array.isArray(f.options) && f.options.length > 0) {
+        item.options = f.options
+          .map((o) => (typeof o === 'string' ? o : o.text || o.value))
+          .filter(Boolean)
+          .slice(0, 35);
+      }
+      return item;
+    });
 
-    const rawText = await root.JobFill.LLM.fetchLLMCompletion({ systemInstruction, userPrompt: userContent, maxOutputTokens: 2500 });
+    const cleanResume = (resumeText || '')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .slice(0, 5000);
+
+    const userContent = `RESUME:\n${cleanResume}\n\nPAGE: ${pageContext.title || ''}\n\nFIELDS:\n${JSON.stringify(compactFields)}`;
+
+    // 250 tokens per field, minimum 600, max 2500
+    const maxTokens = Math.min(Math.max(fields.length * 250, 600), 2500);
+    const rawText = await root.JobFill.LLM.fetchLLMCompletion({ systemInstruction, userPrompt: userContent, maxOutputTokens: maxTokens });
 
     let cleaned = rawText.trim().replace(/^```json\s*|^```\s*|```$/g, '');
     let parsed;
     try {
       parsed = JSON.parse(cleaned);
     } catch (e) {
-      const match = cleaned.match(/\[[\s\S]*\]/);
+      const match = cleaned.match(/\[\s*\{[\s\S]*\}\s*\]/) || cleaned.match(/\[[\s\S]*\]/);
       if (match) {
+        let jsonStr = match[0];
         try {
-          parsed = JSON.parse(match[0]);
+          parsed = JSON.parse(jsonStr);
         } catch (e2) {
-          const lastComplete = match[0].lastIndexOf('},');
-          if (lastComplete > -1) {
-            try {
-              parsed = JSON.parse(match[0].slice(0, lastComplete + 1) + ']');
-            } catch (e3) {
-              throw new Error('Could not parse the AI response as JSON.');
+          jsonStr = jsonStr.replace(/,\s*([\]}])/g, '$1');
+          try {
+            parsed = JSON.parse(jsonStr);
+          } catch (e3) {
+            const lastComplete = jsonStr.lastIndexOf('},');
+            if (lastComplete > -1) {
+              try {
+                parsed = JSON.parse(jsonStr.slice(0, lastComplete + 1) + ']');
+              } catch (e4) {
+                console.warn('JobFill AI: JSON parse recovery failed:', e4);
+                return [];
+              }
+            } else {
+              return [];
             }
-          } else {
-            throw new Error('Could not parse the AI response as JSON.');
           }
         }
       } else {
-        throw new Error('Could not parse the AI response as JSON.');
+        return [];
       }
     }
 
