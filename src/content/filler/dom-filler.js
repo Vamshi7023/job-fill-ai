@@ -1,5 +1,8 @@
 // JobFill AI — Content Script DOM Form Filler & Section Expander
 (function () {
+  require('../../shared/utils/utils.js');
+  require('../detection/field-scanner.js');
+  require('../detection/label-detector.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
@@ -359,7 +362,8 @@
 
     // ── Process synchronous fields ─────────────────────────────────────────
     for (const item of syncItems) {
-      const { id, value, values: multiValues, confidence, skip } = item;
+      const { id, values: multiValues, confidence, skip } = item;
+      let value = item.value;
       if (skip || (value === undefined && !multiValues)) continue;
 
       // Checkbox group
@@ -784,4 +788,6 @@
     expandSections
   };
 })();
+
+module.exports = globalThis.JobFill.DOMFiller;
 

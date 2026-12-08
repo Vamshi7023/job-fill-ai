@@ -1,5 +1,7 @@
 // JobFill AI — Direct Filler Engine
 (function () {
+  require('../../shared/utils/utils.js');
+  require('../../shared/constants/rules.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
@@ -520,4 +522,6 @@
     formatTextForField
   };
 })();
+
+module.exports = globalThis.JobFill.DirectFiller;
 

@@ -1,5 +1,6 @@
 // JobFill AI — Content Script Label Detector Engine
 (function () {
+  require('../../shared/utils/utils.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
   const utils = root.JobFill.Utils || {};
@@ -359,4 +360,6 @@
     findGroupLabel
   };
 })();
+
+module.exports = globalThis.JobFill.LabelDetector;
 

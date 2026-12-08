@@ -67,15 +67,17 @@ inspectable, so do not distribute a build containing personal API keys.
 # Install dependencies (one-time)
 pnpm install
 
-# Compile JSX source files → browser-ready JS
+# Bundle CommonJS source files for the Chrome extension
 node scripts/build.js
 
-# Run unit tests
-node tests/test_education_fixes.js
+# Run the test suite
+npm test
 ```
 
-> After any change to `src/popup/Popup.jsx` or `src/options/Options.jsx`,
-> run `node scripts/build.js` to recompile before reloading the extension.
+Application source uses Node.js CommonJS (`require` and `module.exports`).
+Chrome cannot execute CommonJS directly, so run the build after changing source
+files; it generates browser-compatible bundles referenced by the extension.
+Do not edit the generated root-level JavaScript bundles directly.
 
 ---
 

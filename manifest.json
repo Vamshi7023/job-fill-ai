@@ -32,17 +32,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": [
-        "src/shared/utils/utils.js",
-        "src/shared/constants/rules.js",
-        "src/content/detection/label-detector.js",
-        "src/content/detection/field-scanner.js",
-        "src/content/filler/direct-filler.js",
-        "src/content/filler/dom-filler.js",
-        "src/content/widgets/floating-widget.js",
-        "src/content/filler/inline-filler.js",
-        "content.js"
-      ],
+      "js": ["content.js"],
       "run_at": "document_idle"
     }
   ],

@@ -248,3 +248,5 @@
   };
 })();
 
+module.exports = globalThis.JobFill.Utils;
+

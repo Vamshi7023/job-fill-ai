@@ -69,33 +69,28 @@ function buildEnvKeys() {
 
 buildEnvKeys();
 
-console.log('⚡ Compiling JSX source files to browser-ready JavaScript...');
+console.log('⚡ Bundling CommonJS application modules for Chrome...');
 
-function buildFile(srcRelPath, destRelPath, rootRenderCall) {
-  const srcPath  = path.join(root, srcRelPath);
-  const destPath = path.join(root, destRelPath);
-
-  const code = fs.readFileSync(srcPath, 'utf8');
-  const cleanCode = code
-    .replace(/^import\s+.*?;?\s*$/gm, '')
-    .replace(/^export\s+default\s+/gm, '');
-
-  const result = esbuild.transformSync(cleanCode, {
-    loader: 'jsx',
+function buildBundle(srcRelPath, destRelPath, banner) {
+  esbuild.buildSync({
+    entryPoints: [path.join(root, srcRelPath)],
+    bundle: true,
+    outfile: path.join(root, destRelPath),
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome120',
+    banner: banner ? { js: banner } : undefined,
     jsxFactory: 'React.createElement',
     jsxFragment: 'React.Fragment'
   });
-
-  const wrapped = `// Auto-compiled from ${path.basename(srcPath)} via esbuild\n(function () {\n  const { useState, useEffect, useRef, useCallback } = React;\n${result.code}\n\n  const rootEl = document.getElementById('root');\n  if (rootEl && typeof ReactDOM !== 'undefined') {\n    ${rootRenderCall}\n  }\n})();\n`;
-
-  fs.writeFileSync(destPath, wrapped, 'utf8');
-  console.log(`✓ Compiled ${srcRelPath} -> ${destRelPath} (${wrapped.length} bytes)`);
+  console.log(`✓ Bundled ${srcRelPath} -> ${destRelPath}`);
 }
 
-// ─── Compile JSX ──────────────────────────────────────────────────────────────
-buildFile('src/options/Options.jsx', 'options.js', 'ReactDOM.createRoot(rootEl).render(React.createElement(OptionsApp));');
-buildFile('src/options/Options.jsx', 'output.js',  'ReactDOM.createRoot(rootEl).render(React.createElement(OptionsApp));');
-buildFile('src/popup/Popup.jsx',    'popup.js',    'ReactDOM.createRoot(rootEl).render(React.createElement(PopupApp));');
+buildBundle('src/background/index.js', 'background.js', "importScripts('env-keys.generated.js');");
+buildBundle('src/content/index.js', 'content.js');
+buildBundle('src/options/index.js', 'options.js');
+buildBundle('src/options/index.js', 'output.js');
+buildBundle('src/popup/index.js', 'popup.js');
 
 // ─── Synchronise CSS ──────────────────────────────────────────────────────────
 const optionsCss = path.join(root, 'options.css');
@@ -109,4 +104,4 @@ if (fs.existsSync(popupCss)) {
   fs.copyFileSync(popupCss, path.join(root, 'src/popup/Popup.css'));
 }
 
-console.log('✅ Build complete! All JSX files compiled into distribution JS.');
+console.log('✅ Build complete! CommonJS source has been bundled for Chrome.');

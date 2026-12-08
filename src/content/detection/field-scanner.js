@@ -1,5 +1,7 @@
 // JobFill AI — Content Script Field Scanner (100% Passive & Non-Intrusive)
 (function () {
+  require('../../shared/utils/utils.js');
+  require('./label-detector.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
@@ -325,3 +327,5 @@
     getManualUploadElements: () => manualUploadElements
   };
 })();
+
+module.exports = globalThis.JobFill.FieldScanner;

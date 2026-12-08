@@ -1,5 +1,10 @@
 // JobFill AI — Inline Field Quick-Fill Buttons
 (function () {
+  require('../../shared/utils/utils.js');
+  require('../detection/field-scanner.js');
+  require('../detection/label-detector.js');
+  require('./direct-filler.js');
+  require('./dom-filler.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
@@ -349,4 +354,6 @@
     isEnabled: () => isEnabled
   };
 })();
+
+module.exports = globalThis.JobFill.InlineFiller;
 

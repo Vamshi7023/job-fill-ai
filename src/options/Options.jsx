@@ -1,5 +1,6 @@
 // JobFill AI — Full-Page Profile & Autofill Settings Dashboard (React JSX)
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+const React = require('react');
+const { useState, useEffect, useRef, useCallback } = React;
 
 const PF_IDS = [
   'pf-firstname', 'pf-lastname', 'pf-email', 'pf-phone', 'pf-whatsapp', 'pf-address', 'pf-nationality', 'pf-languages',
@@ -101,7 +102,7 @@ function CopyButton({ text }) {
   );
 }
 
-export default function OptionsApp() {
+function OptionsApp() {
   const [activeTab, setActiveTab] = useState('all');
   const [personalDetails, setPersonalDetails] = useState(DEFAULT_PROFILE);
   const [structuredProfile, setStructuredProfile] = useState({ education: [], experiences: [] });
@@ -138,6 +139,7 @@ export default function OptionsApp() {
         if (stored.personalDetails) {
           setPersonalDetails((prev) => ({ ...prev, ...stored.personalDetails }));
         }
+
         if (stored.structuredProfile) {
           setStructuredProfile({
             education: stored.structuredProfile.education || [],
@@ -1265,3 +1267,5 @@ export default function OptionsApp() {
     </div>
   );
 }
+
+module.exports = OptionsApp;

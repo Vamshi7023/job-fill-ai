@@ -1,15 +1,8 @@
 // JobFill AI — Full Popup Application (React JSX)
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+const React = require('react');
+const { useState, useEffect, useRef, useCallback } = React;
 
 const CONTENT_SCRIPT_FILES = [
-  'src/shared/utils/utils.js',
-  'src/shared/constants/rules.js',
-  'src/content/detection/label-detector.js',
-  'src/content/detection/field-scanner.js',
-  'src/content/filler/direct-filler.js',
-  'src/content/filler/dom-filler.js',
-  'src/content/widgets/floating-widget.js',
-  'src/content/filler/inline-filler.js',
   'content.js'
 ];
 
@@ -128,7 +121,7 @@ function CopyButton({ text }) {
   );
 }
 
-export default function PopupApp() {
+function PopupApp() {
   // Main states
   const [isFilling, setIsFilling] = useState(false);
   const [status, setStatus] = useState({ text: '', type: '' });
@@ -166,6 +159,7 @@ export default function PopupApp() {
     } else {
       chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
     }
+
   }, []);
 
   // Load storage & active tab state on mount
@@ -1708,4 +1702,6 @@ export default function PopupApp() {
     </>
   );
 }
+
+module.exports = PopupApp;
 

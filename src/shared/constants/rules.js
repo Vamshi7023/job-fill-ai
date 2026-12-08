@@ -554,3 +554,5 @@
   };
 })();
 
+module.exports = globalThis.JobFill.Rules;
+

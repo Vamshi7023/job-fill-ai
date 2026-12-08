@@ -1,5 +1,6 @@
 // JobFill AI — Resume Parser & Skills Extractor
 (function () {
+  require('../llm/llm-client.js');
   const root = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : self);
   root.JobFill = root.JobFill || {};
 
@@ -124,4 +125,6 @@ RESUME:\n${resumeText}`;
     parseResume
   };
 })();
+
+module.exports = globalThis.JobFill.ResumeParser;
 
